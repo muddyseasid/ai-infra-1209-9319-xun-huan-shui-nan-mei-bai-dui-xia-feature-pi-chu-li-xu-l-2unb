@@ -14,6 +14,8 @@
 | `probe_outage_mux` | 三级溶氧断连复用与 OOD 缺氧拒识 | `POST /api/features/frame` | `src/ras_shrimp_feats/probe_outage_mux/service.py` | `tests/test_probe_outage_mux.py` |
 | `feed_batch_pack` | 批不变变长特征打包与料斗配额守恒 | `POST /api/features/frame` | `src/ras_shrimp_feats/feed_batch_pack/service.py` | `tests/test_feed_batch_pack.py` |
 | `ras_feat_vault` | WAL 乐观锁发版回滚与失效广播 | `POST /api/contracts/publish` / `rollback` | `src/ras_shrimp_feats/ras_feat_vault/service.py` | `tests/test_ras_feat_vault.py` |
+| `pond_rule_router` | 逐池换版路由、两代仪表混报识别与帧级单版本钉扎 | `POST /api/features/frame` / `GET|POST /api/ponds/rollout-plan` | `src/ras_shrimp_feats/pond_rule_router/service.py` | `tests/test_pond_rule_router.py` / `tests/test_pond_rollout_e2e.py` |
+| `frame_build_guard` | 单核构帧 P99 时延与峰值内存 1.2 倍预算护栏 | `GET /api/features/frame-budget` / `CLI frame-budget` | `src/ras_shrimp_feats/frame_build_guard/service.py` | `tests/test_frame_build_guard.py` |
 | `shrimp_feat_audit` | SHA-256 哈希链溯源与原子导出 | `GET /api/audit/verify` / `CLI export-audit` | `src/ras_shrimp_feats/shrimp_feat_audit/service.py` | `tests/test_shrimp_feat_audit.py` |
 | `ras_drift_eval` | 离线 PSI 漂移、兜底覆盖与切片评估 | `POST /api/eval/drift` / `CLI eval-drift` | `src/ras_shrimp_feats/ras_drift_eval/service.py` | `tests/test_ras_drift_eval.py` |
 
@@ -28,11 +30,18 @@
 | 并发发版与不可写数据库路径 | 陈旧版本覆盖新契约或容器只读路径报错退出 | `BEGIN IMMEDIATE` 校验单调版本号，不可写时降级原子 JSON/内存存储 | `src/ras_shrimp_feats/ras_db.py` | `tests/test_ras_feat_vault.py::TestRasFeatVault::test_stale_expected_version_commit_is_rejected` |
 | 契约换版后下游复用旧特征缓存 | 桥接、基线与审计视图仍命中旧参数缓存 | 由 `config_hash` 驱动广播失效至桥接器、多路复用器与审计账本 | `src/ras_shrimp_feats/pipeline.py` | `tests/test_end_to_end.py::TestEndToEndRasShrimpFeats::test_contract_publish_propagates_config_hash_and_invalidates_m2_m4_m7` |
 | 空切片或全负样本池评估缺氧召回 | `0/0` 除零异常或虚高准确率掩盖零召回 | 显式标注 `EMPTY_SLICE` 与 `ALL_NEGATIVE_SLICE` 并将不可靠准确率标记为 `true` | `src/ras_shrimp_feats/ras_drift_eval/service.py` | `tests/test_ras_drift_eval.py::TestRasDriftEval::test_all_negative_slice_marks_accuracy_unreliable_and_avoids_div0` |
+| 同一虾池收到两代氨氮仪表混报 | 帧内统一按默认代际桥接导致一代报文 DO/TAN 失真、投喂建议漂移 | 按物理字段逐事件识别代际并各自桥接，混报帧事件与等值单代帧严格对齐 | `src/ras_shrimp_feats/pond_rule_router/service.py` | `tests/test_pond_rollout_e2e.py::TestMixedGenerationParity` |
+| 规则切换/回滚与构帧并发 | 单帧混用两版规则，老池投喂建议与当班记录对不上 | 帧首解析唯一 `ContractSnapshot` 并以帧内独立服务钉扎，发布/回滚不影响在途帧 | `src/ras_shrimp_feats/pipeline.py` | `tests/test_pond_rollout_e2e.py::TestFramePinningAndRollback` |
+| 逐池换版引用不存在的历史版本 | 钉扎到空规则引发静默错误 | 滚动计划/帧覆盖版本必须存在于 vault 修订历史，否则抛 `RolloutPlanError`（HTTP 400） | `src/ras_shrimp_feats/pond_rule_router/service.py` | `tests/test_pond_rule_router.py::TestFrameRuleResolution::test_missing_revision_raises_explicit_rollout_error` |
+| 换版高峰构帧资源膨胀 | P99 时延或峰值内存突破单核 1.2 倍上限而无告警 | `tracemalloc` 逐帧采样 + 最近秩 P99，对照基线 1.2 倍预算标记 breach | `src/ras_shrimp_feats/frame_build_guard/service.py` | `tests/test_frame_build_guard.py::TestFrameBuildGuard` |
 
 ## 4. 核心一致性与工程不变式
 - **版本单调与传播一致性**：每次契约发布或回滚均在事务内单调递增 `version`，生成规范化 SHA-256 `config_hash` 并同步清除下游模块旧缓存，避免新旧特征配置混用。
+- **帧级单版本钉扎**：一张特征帧只采用一版规则；帧首解析的 `config_hash` 贯穿 M1/M2/M4/M7 全部产出，回滚以单调新版本落地并标注 `ROLLBACK_TARGET_PIN`，版本与理由同时进入帧体与哈希链账本。
+- **混报等值不变式**：同一物理事件无论处于混报帧还是等值单代帧，桥接出的 TAN/NH3/DO 与投喂层级完全一致；代际差异仅来自契约本身（如 v1 TAN 不做盐度校正）。
 - **确定性重放与批不变性**：输入相同时间窗事件流与契约版本时，无论批内附带多少不同长度的其它池序列或补齐长度，`batch=1` 与 `batch=N` 输出差异严格 `< 1e-6`。
 - **账本防篡改与原子落盘**：所有特征帧均追加至 SHA-256 哈希链账本，导出 JSON 采用同目录临时文件 + `fsync` + `os.replace` 原子替换。
+- **单核资源预算**：换版高峰构帧按单核运行，P99 时延与峰值内存均不得超过现版基线的 1.2 倍，超限在帧观测与预算报告中显式标记。
 
 ## 5. 当前范围与运行边界
 - 本服务完全基于 Python 3.11 标准库在离线与容器化环境独立运行，不依赖外网模型权重、第三方消息队列或外部数据库。

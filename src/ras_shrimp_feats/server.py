@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 
 from ras_shrimp_feats.ammonia_schema_bridge import DerivedDagError
 from ras_shrimp_feats.pipeline import RasFeaturePipeline
+from ras_shrimp_feats.pond_rule_router import RolloutPlanError
 from ras_shrimp_feats.ras_db import StaleVersionError
 
 ROUTE_CATALOG: list[dict[str, str]] = [
@@ -23,6 +24,9 @@ ROUTE_CATALOG: list[dict[str, str]] = [
     {"method": "POST", "path": "/api/contracts/rollback", "summary": "Rollback contract to target version"},
     {"method": "POST", "path": "/api/schema/validate-dag", "summary": "Validate derived-feature DAG"},
     {"method": "POST", "path": "/api/eval/drift", "summary": "Evaluate PSI drift and slice coverage"},
+    {"method": "GET", "path": "/api/ponds/rollout-plan", "summary": "List per-pond rule revision rollout directives"},
+    {"method": "POST", "path": "/api/ponds/rollout-plan", "summary": "Schedule when a pond switches rule revision"},
+    {"method": "GET", "path": "/api/features/frame-budget", "summary": "Single-core P99 latency / peak-memory 1.2x budget report"},
 ]
 
 
@@ -111,6 +115,17 @@ class RasRequestHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.OK, report.to_dict())
             return
 
+        if path == "/api/ponds/rollout-plan":
+            self._send_json(
+                HTTPStatus.OK,
+                {"rollout_plan": pipe.get_pond_rollout_plan()},
+            )
+            return
+
+        if path == "/api/features/frame-budget":
+            self._send_json(HTTPStatus.OK, pipe.frame_budget_report())
+            return
+
         self._send_json(HTTPStatus.NOT_FOUND, {"error": "NOT_FOUND", "path": path})
 
     def do_POST(self) -> None:
@@ -173,6 +188,22 @@ class RasRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, result)
                 return
 
+            if path == "/api/ponds/rollout-plan":
+                if "pond_id" not in body or "contract_version" not in body:
+                    raise ValueError("pond_id and contract_version are required")
+                entry = pipe.set_pond_rollout_entry(
+                    pond_id=str(body["pond_id"]),
+                    contract_version=int(body["contract_version"]),
+                    reason=str(body.get("reason") or "POND_ROLLOUT_PLAN"),
+                    effective_after_ts=(
+                        str(body["effective_after_ts"])
+                        if body.get("effective_after_ts") is not None
+                        else None
+                    ),
+                )
+                self._send_json(HTTPStatus.OK, {"rollout_entry": entry})
+                return
+
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "NOT_FOUND", "path": path})
         except StaleVersionError as exc:
             self._send_json(
@@ -183,6 +214,11 @@ class RasRequestHandler(BaseHTTPRequestHandler):
                     "actual_version": exc.actual_version,
                     "detail": str(exc),
                 },
+            )
+        except RolloutPlanError as exc:
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "ROLLOUT_PLAN_INVALID", "detail": str(exc)},
             )
         except (DerivedDagError, ValueError, TypeError, KeyError) as exc:
             self._send_json(

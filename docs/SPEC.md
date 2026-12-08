@@ -25,4 +25,13 @@
 - `POST /api/contracts/publish` / `POST /api/contracts/rollback`：执行乐观锁发版或回滚；陈旧 `expected_version` 返回 `HTTP 409 STALE_VERSION_CONFLICT`。
 - `POST /api/schema/validate-dag`：校验衍生特征图无环性；含环输入返回 `HTTP 400` 及环路径。
 - `POST /api/eval/drift`：执行离线 PSI 漂移、兜底覆盖率及切片评估。
-- CLI 子命令：`demo`、`degraded`、`build-frame`、`publish-contract`、`rollback-contract`、`eval-drift`、`export-audit`。
+- `GET /api/ponds/rollout-plan` / `POST /api/ponds/rollout-plan`：查看或登记逐池规则换版指令（含 `contract_version`、`reason`、可选 `effective_after_ts`）。
+- `GET /api/features/frame-budget`：返回换版高峰单核构帧的 P99 时延、峰值内存及相对现版基线 1.2 倍的预算判定。
+- CLI 子命令：`demo`、`degraded`、`mixed-generation`、`build-frame`、`publish-contract`、`rollback-contract`、`rollout-plan`、`frame-budget`、`eval-drift`、`export-audit`。
+
+## 4. 混报识别、逐池换版与帧级版本钉扎
+- **逐事件代际识别**：帧内事件按物理字段形态识别仪表代际——仅含 `do_pct_sat`（无直读 `do_probe_mg_l`）判为 `v1`；含直读探头字段判为 `v2/v3`，同构报文再以事件内 `schema_version`/`source_schema` 提示区分；无任何特征时回退帧默认代际。`mixed_generation_report.schema_counts` 出现多于一个代际即标记 `is_mixed=true`。
+- **混报等值不变式**：混报帧中的每个事件以其自身代际桥接；同一物理事件在混报帧与等值单代帧中的 `tan_mg_l`、`nh3_unionized_mg_l`、`do_mg_l`、`oxygen_demand_idx` 及投喂层级完全一致（差异 `< 1e-6`）。注意 `v1` 的 TAN 不做盐度校正（`tan_v1_unadjusted`），`v2+` 做盐度校正，这是契约差异而非混报偏差。
+- **一帧一版规则**：特征帧在读取任何事件前解析唯一 `ContractSnapshot`，优先级为帧级 `contract_version` 覆盖 > 逐池滚动计划（含生效时间判断）> 当前激活契约；解析后以帧内独立的桥接器/多路复用器钉扎到该 `config_hash`，构帧途中的发布或回滚不影响本帧。引用历史中不存在的版本返回 `ROLLOUT_PLAN_INVALID`（HTTP 400）。
+- **回滚钉扎**：回滚始终产生单调递增的新版本号并恢复目标版本载荷；当钉扎快照 `notes` 为回滚标记时，帧 `frame_rule_resolution.selection_reason` 记为 `ROLLBACK_TARGET_PIN`，版本与理由同时写入 SHA-256 审计账本。
+- **单核 1.2 倍预算**：`frame_build_guard` 以 `time.perf_counter` 计时、`tracemalloc` 采样峰值内存；P99 采用最近秩分位数，预算上限 = 现版基线 × 1.2（时延与峰值内存分别判定），任一超限即 `within_budget=false` 并在对应观测上标记 breach。

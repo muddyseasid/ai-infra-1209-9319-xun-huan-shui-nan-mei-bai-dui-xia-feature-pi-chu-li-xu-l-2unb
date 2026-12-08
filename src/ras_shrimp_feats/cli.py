@@ -34,9 +34,24 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("demo", help="Run normal morning feeding feature scenario + drift eval")
     sub.add_parser("degraded", help="Run degraded DO probe outage & future-leakage scenario")
+    sub.add_parser(
+        "mixed-generation",
+        help="Run two-generation ammonia meter mixed-report frame scenario",
+    )
 
     p_frame = sub.add_parser("build-frame", help="Build feeding feature frame from JSON input")
     p_frame.add_argument("--input", required=True, help="Path to pond telemetry JSON payload")
+
+    p_rollout = sub.add_parser(
+        "rollout-plan",
+        help="List or schedule per-pond rule revision rollout directives",
+    )
+    p_rollout.add_argument("--pond-id", help="Pond to schedule (omit to list current plan)")
+    p_rollout.add_argument("--contract-version", type=int)
+    p_rollout.add_argument("--reason", default="cli_rollout_directive")
+    p_rollout.add_argument("--effective-after-ts", default=None)
+
+    sub.add_parser("frame-budget", help="Show single-core 1.2x frame-build budget report")
 
     p_pub = sub.add_parser("publish-contract", help="Publish new contract version")
     p_pub.add_argument("--expected-version", type=int, required=True)
@@ -70,6 +85,24 @@ def main(argv: list[str] | None = None) -> int:
             out = pipeline.run_sample_scenario("demo")
         elif args.command == "degraded":
             out = pipeline.run_sample_scenario("degraded")
+        elif args.command == "mixed-generation":
+            out = pipeline.run_mixed_generation_scenario()
+        elif args.command == "rollout-plan":
+            if args.pond_id is None:
+                out = {"rollout_plan": pipeline.get_pond_rollout_plan()}
+            else:
+                if args.contract_version is None:
+                    raise ValueError("--contract-version is required when scheduling a pond")
+                out = {
+                    "rollout_entry": pipeline.set_pond_rollout_entry(
+                        pond_id=args.pond_id,
+                        contract_version=args.contract_version,
+                        reason=args.reason,
+                        effective_after_ts=args.effective_after_ts,
+                    )
+                }
+        elif args.command == "frame-budget":
+            out = pipeline.frame_budget_report()
         elif args.command == "build-frame":
             payload = _load_json_arg(args.input)
             out = pipeline.build_feeding_frame(payload)

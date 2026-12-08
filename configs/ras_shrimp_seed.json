@@ -25,5 +25,26 @@
     "POND-RAS-02": {"volume_m3": 120.0, "doc_days": 68, "biomass_kg_m3": 6.4, "hopper_count": 3},
     "POND-RAS-03": {"volume_m3": 95.0, "doc_days": 24, "biomass_kg_m3": 2.9, "hopper_count": 2},
     "POND-RAS-04": {"volume_m3": 150.0, "doc_days": 84, "biomass_kg_m3": 7.9, "hopper_count": 4}
+  },
+  "pond_rule_rollout_plan": [
+    {
+      "pond_id": "POND-RAS-03",
+      "contract_version": 2,
+      "reason": "EARLY_HYPOXIA_ALERT_CANARY",
+      "effective_after_ts": "2026-11-01T00:00:00Z"
+    },
+    {
+      "pond_id": "POND-RAS-01",
+      "contract_version": 1,
+      "reason": "LEGACY_POND_HOLDS_OLD_RULE_FOR_SHIFT_RECORD_PARITY",
+      "effective_after_ts": null
+    }
+  ],
+  "frame_build_budget": {
+    "budget_multiplier": 1.2,
+    "p99_quantile": 0.99,
+    "single_core": true,
+    "baseline_p99_latency_ms": 120.0,
+    "baseline_peak_memory_kb": 8192.0
   }
 }

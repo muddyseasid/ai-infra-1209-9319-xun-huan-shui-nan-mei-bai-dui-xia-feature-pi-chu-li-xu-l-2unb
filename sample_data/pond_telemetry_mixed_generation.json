@@ -1,0 +1,65 @@
+{
+  "scenario": "mixed_generation_ammonia_meter_rollout",
+  "decision_ts": "2026-11-18T08:30:00+08:00",
+  "pond_id": "POND-RAS-03",
+  "doc_days": 24,
+  "biomass_kg_m3": 2.9,
+  "source_schema": "v2",
+  "target_schema": "v3",
+  "events": [
+    {
+      "event_id": "evt-gen1-201",
+      "pond_id": "POND-RAS-03",
+      "event_ts": "2026-11-18T08:05:00+08:00",
+      "do_pct_sat": 88.2,
+      "tan_raw_mg_l": 0.38,
+      "ph": 7.72,
+      "temp_c": 28.1,
+      "salinity_ppt": 16.5,
+      "schema_version": "v1",
+      "note": "First-generation ammonia meter: percent DO saturation, unadjusted TAN"
+    },
+    {
+      "event_id": "evt-gen2-202",
+      "pond_id": "POND-RAS-03",
+      "event_ts": "2026-11-18T08:18:00+08:00",
+      "do_probe_mg_l": 6.42,
+      "biofilter_sump_do_mg_l": 6.78,
+      "tan_raw_mg_l": 0.41,
+      "ph": 7.74,
+      "temp_c": 28.2,
+      "salinity_ppt": 16.6,
+      "orp_mv": 322.0,
+      "probe_online": true,
+      "sump_online": true,
+      "schema_version": "v2",
+      "note": "Second-generation ammonia meter: direct mg/L DO probe, salinity-adjusted TAN"
+    },
+    {
+      "event_id": "evt-gen2-203",
+      "pond_id": "POND-RAS-03",
+      "event_ts": "2026-11-18T08:28:00+08:00",
+      "do_probe_mg_l": 6.35,
+      "biofilter_sump_do_mg_l": 6.71,
+      "tan_raw_mg_l": 0.43,
+      "ph": 7.75,
+      "temp_c": 28.2,
+      "salinity_ppt": 16.6,
+      "orp_mv": 320.0,
+      "probe_online": true,
+      "sump_online": true,
+      "schema_version": "v2"
+    }
+  ],
+  "batch_sequences": [
+    {
+      "pond_id": "POND-RAS-03",
+      "doc_days": 24,
+      "biomass_kg_m3": 2.9,
+      "steps": [
+        {"do_mg_l": 6.3, "nh3_mg_l": 0.012, "salinity_ppt": 16.5, "temp_c": 28.1},
+        {"do_mg_l": 6.42, "nh3_mg_l": 0.014, "salinity_ppt": 16.6, "temp_c": 28.2}
+      ]
+    }
+  ]
+}

@@ -20,6 +20,14 @@ from ras_shrimp_feats.feed_batch_pack import (
     FeedBatchPackService,
     PondSequenceInput,
 )
+from ras_shrimp_feats.frame_build_guard import (
+    FrameBudgetPolicy,
+    FrameBuildGuardService,
+)
+from ras_shrimp_feats.pond_rule_router import (
+    PondRolloutEntry,
+    PondRuleRouterService,
+)
 from ras_shrimp_feats.pond_stream_guard import (
     GuardPolicy,
     PondStreamGuardService,
@@ -125,9 +133,10 @@ class RasFeaturePipeline:
             )
             for pt in self.seed_cfg.get("pond_age_do_baselines", [])
         ]
+        self.baseline_curve = raw_curve or None
         self.probe_mux = ProbeOutageMuxService(
             policy=self._build_mux_policy(active),
-            baseline_curve=raw_curve or None,
+            baseline_curve=self.baseline_curve,
         )
 
         # M5: Batch-invariant feature packing
@@ -138,6 +147,31 @@ class RasFeaturePipeline:
 
         # M8: Drift & outage-coverage evaluation
         self.drift_eval = RasDriftEvalService(decision_threshold=0.5)
+
+        # M9: Per-pond rule rollout router (system decides when each pond switches revision)
+        self.rule_router = PondRuleRouterService.from_config(
+            self.seed_cfg.get("pond_rule_rollout_plan")
+        )
+
+        # M10: Single-core frame-build 1.2x latency / peak-memory budget guard
+        budget_cfg = self.seed_cfg.get("frame_build_budget", {})
+        self.frame_guard = FrameBuildGuardService(
+            policy=FrameBudgetPolicy(
+                budget_multiplier=float(budget_cfg.get("budget_multiplier", 1.2)),
+                p99_quantile=float(budget_cfg.get("p99_quantile", 0.99)),
+                baseline_p99_latency_ms=(
+                    float(budget_cfg["baseline_p99_latency_ms"])
+                    if budget_cfg.get("baseline_p99_latency_ms") is not None
+                    else None
+                ),
+                baseline_peak_memory_kb=(
+                    float(budget_cfg["baseline_peak_memory_kb"])
+                    if budget_cfg.get("baseline_peak_memory_kb") is not None
+                    else None
+                ),
+                single_core=bool(budget_cfg.get("single_core", True)),
+            )
+        )
 
         # Wire config_hash invalidation propagation from M6 -> M2, M4, M7
         self.vault.register_invalidation_listener(
@@ -180,6 +214,51 @@ class RasFeaturePipeline:
             raise RuntimeError(f"Active contract {self.contract_id} missing")
         return snap
 
+    def list_contract_revisions(self) -> list[ContractSnapshot]:
+        """Return all persisted monotonic rule revisions (rollback targets included)."""
+        return self.vault.list_revisions(self.contract_id)
+
+    def get_pond_rollout_plan(self) -> list[dict[str, Any]]:
+        """Return the per-pond rule switch directives currently registered."""
+        return [entry.to_dict() for entry in self.rule_router.list_rollout_plan()]
+
+    def set_pond_rollout_entry(
+        self,
+        pond_id: str,
+        contract_version: int,
+        reason: str,
+        effective_after_ts: str | None = None,
+    ) -> dict[str, Any]:
+        """Let the system decide (or reschedule) when one pond switches rule revision."""
+        entry = PondRolloutEntry(
+            pond_id=str(pond_id),
+            contract_version=int(contract_version),
+            reason=str(reason),
+            effective_after_ts=effective_after_ts,
+        )
+        self.rule_router.upsert_rollout_entry(entry)
+        return entry.to_dict()
+
+    def _build_pinned_bridge(self, snap: ContractSnapshot) -> AmmoniaSchemaBridgeService:
+        """Build an isolated schema bridge pinned to one frame's rule revision."""
+        amm_cfg = self.policy_cfg.get("ammonia_thresholds", {})
+        return AmmoniaSchemaBridgeService(
+            config=BridgeConfig(
+                config_hash=snap.config_hash,
+                target_schema=snap.schema_version,
+                emerson_const_a=float(amm_cfg.get("emerson_const_a", 0.09018)),
+                emerson_const_b=float(amm_cfg.get("emerson_const_b", 2729.92)),
+            ),
+            schema_specs=self.policy_cfg.get("derived_feature_specs"),
+        )
+
+    def _build_pinned_mux(self, snap: ContractSnapshot) -> ProbeOutageMuxService:
+        """Build an isolated DO outage mux pinned to one frame's rule revision."""
+        return ProbeOutageMuxService(
+            policy=self._build_mux_policy(snap),
+            baseline_curve=self.baseline_curve,
+        )
+
     def publish_contract(
         self,
         updates: dict[str, Any],
@@ -213,8 +292,12 @@ class RasFeaturePipeline:
         return outcome.to_dict()
 
     def build_feeding_frame(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """Execute full M1->M2->M3->M4->M5->M7 feature frame pipeline for a pond."""
-        active = self.get_active_contract()
+        """Execute full M1->M2->M3->M4->M5->M7 feature frame pipeline for a pond.
+
+        A frame resolves exactly one rule revision up front (per-pond rollout,
+        frame override, or active contract) and is pinned to it for the whole
+        build; a publish or rollback mid-build can never mix two rule versions.
+        """
         pond_id = str(payload.get("pond_id") or "")
         decision_ts = str(payload.get("decision_ts") or "")
         if not pond_id or not decision_ts:
@@ -222,15 +305,76 @@ class RasFeaturePipeline:
         events = list(payload.get("events") or [])
         doc_days = int(payload.get("doc_days") or 45)
         biomass_kg_m3 = float(payload.get("biomass_kg_m3") or 5.0)
-        source_schema = str(payload.get("source_schema") or "v2")
-        target_schema = str(payload.get("target_schema") or active.schema_version)
+        frame_default_schema = str(payload.get("source_schema") or "v2")
 
+        # M9: resolve the single immutable rule revision before touching any event.
+        active = self.get_active_contract()
+        revisions = self.list_contract_revisions()
+        override = payload.get("contract_version")
+        frame_override_version = int(override) if override is not None else None
+        pinned_snap, rule_resolution = self.rule_router.resolve_frame_rule(
+            pond_id=pond_id,
+            decision_ts=decision_ts,
+            active=active,
+            revisions=revisions,
+            frame_override_version=frame_override_version,
+        )
+
+        # M9: classify mixed-generation ammonia meter reports inside this frame.
+        generation_report = self.rule_router.classify_stream(events, frame_default_schema)
+        detection_by_event = {det.event_id: det for det in generation_report.detections}
+
+        # Pinned, frame-local services guarantee one config_hash per feature frame.
+        pinned_bridge = self._build_pinned_bridge(pinned_snap)
+        pinned_mux = self._build_pinned_mux(pinned_snap)
+        target_schema = str(payload.get("target_schema") or pinned_snap.schema_version)
+
+        with self.frame_guard.measure_frame(pond_id, pinned_snap.version) as probe:
+            frame_result = self._build_frame_pinned(
+                payload=payload,
+                pond_id=pond_id,
+                decision_ts=decision_ts,
+                events=events,
+                doc_days=doc_days,
+                biomass_kg_m3=biomass_kg_m3,
+                frame_default_schema=frame_default_schema,
+                target_schema=target_schema,
+                active_version=active.version,
+                pinned_snap=pinned_snap,
+                rule_resolution=rule_resolution,
+                generation_report=generation_report,
+                detection_by_event=detection_by_event,
+                pinned_bridge=pinned_bridge,
+                pinned_mux=pinned_mux,
+            )
+        frame_result["frame_build_observation"] = probe["observation"].to_dict()
+        return frame_result
+
+    def _build_frame_pinned(
+        self,
+        payload: dict[str, Any],
+        pond_id: str,
+        decision_ts: str,
+        events: list[dict[str, Any]],
+        doc_days: int,
+        biomass_kg_m3: float,
+        frame_default_schema: str,
+        target_schema: str,
+        active_version: int,
+        pinned_snap: ContractSnapshot,
+        rule_resolution: Any,
+        generation_report: Any,
+        detection_by_event: dict[str, Any],
+        pinned_bridge: AmmoniaSchemaBridgeService,
+        pinned_mux: ProbeOutageMuxService,
+    ) -> dict[str, Any]:
+        """Build the frame while every module call is pinned to the same rule revision."""
         # M1: Point-in-time causality filter
         guard_res = self.stream_guard.filter_stream(
             pond_id=pond_id,
             decision_ts=decision_ts,
             events=events,
-            lookback_window_sec=active.lookback_window_sec,
+            lookback_window_sec=pinned_snap.lookback_window_sec,
         )
         decision_epoch = parse_utc_epoch(decision_ts)
 
@@ -238,28 +382,42 @@ class RasFeaturePipeline:
         bridged_records: list[dict[str, Any]] = []
         mux_decisions: list[dict[str, Any]] = []
         packed_steps: list[dict[str, float]] = []
+        event_schema_usage: dict[str, int] = {}
 
         for sample in guard_res.accepted:
-            bridged = self.schema_bridge.bridge_record(
+            detection = detection_by_event.get(sample.event_id)
+            if detection is None:
+                detection = self.rule_router.detect_generation(
+                    sample.payload, frame_default_schema
+                )
+            # Mixed reports: each event bridges with its own meter generation.
+            event_source_schema = self.rule_router.resolve_event_schema(
+                sample.payload, detection, frame_default_schema
+            )
+            event_schema_usage[event_source_schema] = (
+                event_schema_usage.get(event_source_schema, 0) + 1
+            )
+
+            bridged = pinned_bridge.bridge_record(
                 record=sample.payload,
-                source_schema=source_schema,
+                source_schema=event_source_schema,
                 target_schema=target_schema,
                 doc_days=doc_days,
                 biomass_kg_m3=biomass_kg_m3,
-                config_hash_override=active.config_hash,
+                config_hash_override=pinned_snap.config_hash,
             )
             sensor_age = max(0.0, decision_epoch - sample.event_epoch_sec)
             mux_input = dict(sample.payload)
             if bridged.do_mg_l is not None and mux_input.get("do_probe_mg_l") is None:
                 mux_input["do_probe_mg_l"] = bridged.do_mg_l
 
-            mux_res = self.probe_mux.resolve_probe(
+            mux_res = pinned_mux.resolve_probe(
                 event=mux_input,
                 doc_days=doc_days,
                 biomass_kg_m3=biomass_kg_m3,
                 nh3_mg_l=bridged.nh3_unionized_mg_l,
                 sensor_age_sec=sensor_age,
-                config_hash_override=active.config_hash,
+                config_hash_override=pinned_snap.config_hash,
             )
 
             bridged_dict = bridged.to_dict()
@@ -267,6 +425,8 @@ class RasFeaturePipeline:
             bridged_dict["salinity_ppt"] = float(sample.payload.get("salinity_ppt") or 18.0)
             bridged_dict["temp_c"] = float(sample.payload.get("temp_c") or 28.0)
             bridged_dict["do_mg_l"] = mux_res.resolved_do_mg_l
+            bridged_dict["detected_source_schema"] = event_source_schema
+            bridged_dict["generation_signals"] = list(detection.signals)
             bridged_records.append(bridged_dict)
             mux_decisions.append(mux_res.to_dict())
             packed_steps.append(
@@ -316,12 +476,12 @@ class RasFeaturePipeline:
         if latest_mux and latest_mux["is_ood"]:
             rec_tier = "HOLD_STOP"
 
-        # M7: Append provenance entry to SHA-256 ledger
+        # M7: Append provenance entry to SHA-256 ledger under the pinned revision.
         audit_entry = self.audit.append_entry(
             pond_id=pond_id,
             decision_ts=decision_ts,
-            contract_version=active.version,
-            config_hash=active.config_hash,
+            contract_version=pinned_snap.version,
+            config_hash=pinned_snap.config_hash,
             selected_tier=selected_tier,
             recommended_tier=rec_tier,
             blocked_future_count=guard_res.blocked_future_count,
@@ -329,12 +489,19 @@ class RasFeaturePipeline:
                 "accepted_ids": [s.event_id for s in guard_res.accepted],
                 "latest_mux": latest_mux,
                 "recommended_ration_g": primary_frame.recommended_ration_g,
+                "rule_resolution": rule_resolution.to_dict(),
+                "mixed_generation": generation_report.to_dict(),
+                "event_schema_usage": event_schema_usage,
             },
         )
         verification = self.audit.verify_chain()
 
         return {
-            "contract": active.to_dict(),
+            "contract": pinned_snap.to_dict(),
+            "active_contract_version": active_version,
+            "frame_rule_resolution": rule_resolution.to_dict(),
+            "mixed_generation_report": generation_report.to_dict(),
+            "event_schema_usage": event_schema_usage,
             "pond_id": pond_id,
             "decision_ts": decision_ts,
             "stream_guard": guard_res.to_dict(),
@@ -359,6 +526,10 @@ class RasFeaturePipeline:
         """Run M8 offline drift & outage-coverage evaluation."""
         return self.drift_eval.evaluate_benchmark(bench_payload).to_dict()
 
+    def frame_budget_report(self) -> dict[str, Any]:
+        """Return the M10 single-core P99 latency / peak-memory 1.2x budget report."""
+        return self.frame_guard.build_report().to_dict()
+
     def run_sample_scenario(self, mode: str = "demo") -> dict[str, Any]:
         """Execute normal ('demo') or dirty/outage ('degraded') sample scenario plus drift eval."""
         sample_name = (
@@ -378,4 +549,33 @@ class RasFeaturePipeline:
             "scenario": payload.get("scenario"),
             "feature_pipeline": frame_result,
             "drift_evaluation": drift_result,
+        }
+
+    def run_mixed_generation_scenario(self) -> dict[str, Any]:
+        """Build a frame from a stream mixing v1 and v2 ammonia meter generations."""
+        sample_path = self.root_dir / "sample_data" / "pond_telemetry_mixed_generation.json"
+        payload = json.loads(sample_path.read_text(encoding="utf-8"))
+
+        # The canary pond is rolled onto the next rule revision; make sure that
+        # revision exists in vault history before the frame resolves its pin.
+        active = self.get_active_contract()
+        canary_target = 2
+        existing_versions = {snap.version for snap in self.list_contract_revisions()}
+        if canary_target not in existing_versions:
+            self.publish_contract(
+                updates={
+                    "hypoxia_warn_mg_l": 4.6,
+                    "ood_energy_threshold": -1.1,
+                    "notes": "Early hypoxia alert canary release",
+                },
+                expected_version=active.version,
+                updated_by="scenario-bootstrap",
+                reason="early_hypoxia_canary_release",
+            )
+
+        frame_result = self.build_feeding_frame(payload)
+        return {
+            "mode": "mixed-generation",
+            "scenario": payload.get("scenario"),
+            "feature_pipeline": frame_result,
         }
