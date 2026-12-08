@@ -1,0 +1,60 @@
+{
+  "schema_version": "v3",
+  "species": "Litopenaeus_vannamei",
+  "facility_id": "RAS-ZHANJIANG-BAY-04",
+  "lookback_window_sec": 3600,
+  "late_tolerance_sec": 300,
+  "ammonia_thresholds": {
+    "tan_warn_mg_l": 1.2,
+    "tan_critical_mg_l": 2.5,
+    "nh3_warn_mg_l": 0.05,
+    "nh3_critical_mg_l": 0.1,
+    "emerson_const_a": 0.09018,
+    "emerson_const_b": 2729.92
+  },
+  "dissolved_oxygen_policy": {
+    "probe_stale_sec": 180,
+    "sump_stale_sec": 300,
+    "sump_return_offset_mg_l": 0.45,
+    "hypoxia_warn_mg_l": 4.8,
+    "hypoxia_critical_mg_l": 3.5,
+    "saturation_ce_factor": 1.0,
+    "ood_do_min_mg_l": 0.0,
+    "ood_do_max_mg_l": 22.0,
+    "ood_salinity_min_ppt": 0.5,
+    "ood_salinity_max_ppt": 45.0,
+    "ood_energy_threshold": -1.35,
+    "calibration_temperature": 1.45
+  },
+  "welford_policy": {
+    "variance_eps": 1e-8,
+    "min_samples_for_zscore": 2,
+    "drift_z_alert": 3.0
+  },
+  "feeding_tiers": [
+    "HOLD_STOP",
+    "REDUCE_50PCT",
+    "NORMAL_FEED",
+    "BOOST_115PCT"
+  ],
+  "derived_feature_specs": {
+    "v1": {
+      "do_mg_l": ["do_pct_sat", "temp_c", "salinity_ppt"],
+      "tan_mg_l": ["tan_raw_mg_l"],
+      "nh3_unionized_mg_l": ["tan_mg_l", "ph", "temp_c"]
+    },
+    "v2": {
+      "do_mg_l": ["do_probe_mg_l"],
+      "tan_mg_l": ["tan_raw_mg_l", "salinity_ppt"],
+      "nh3_unionized_mg_l": ["tan_mg_l", "ph", "temp_c"],
+      "oxygen_demand_idx": ["do_mg_l", "nh3_unionized_mg_l", "doc_days"]
+    },
+    "v3": {
+      "do_mg_l": ["do_probe_mg_l"],
+      "tan_mg_l": ["tan_raw_mg_l", "salinity_ppt"],
+      "nh3_unionized_mg_l": ["tan_mg_l", "ph", "temp_c"],
+      "oxygen_demand_idx": ["do_mg_l", "nh3_unionized_mg_l", "doc_days"],
+      "safe_feed_capacity": ["oxygen_demand_idx", "biomass_kg_m3", "temp_c"]
+    }
+  }
+}

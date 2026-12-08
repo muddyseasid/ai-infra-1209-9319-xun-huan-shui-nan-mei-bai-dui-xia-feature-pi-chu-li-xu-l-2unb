@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ras-shrimp-feats"
+version = "0.1.0"
+description = "RAS Litopenaeus vannamei feeding recommendation feature bridge and DO probe outage fallback engine"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+ras-shrimp-feats = "ras_shrimp_feats.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,88 @@
+{
+  "scenario": "normal_morning_feeding_cycle",
+  "decision_ts": "2026-11-18T08:30:00+08:00",
+  "pond_id": "POND-RAS-01",
+  "doc_days": 46,
+  "biomass_kg_m3": 4.8,
+  "source_schema": "v2",
+  "target_schema": "v3",
+  "events": [
+    {
+      "event_id": "evt-101",
+      "pond_id": "POND-RAS-01",
+      "event_ts": "2026-11-18T00:05:00Z",
+      "do_probe_mg_l": 6.18,
+      "biofilter_sump_do_mg_l": 6.59,
+      "tan_raw_mg_l": 0.62,
+      "ph": 7.82,
+      "temp_c": 28.4,
+      "salinity_ppt": 18.2,
+      "orp_mv": 312.0,
+      "probe_online": true,
+      "sump_online": true
+    },
+    {
+      "event_id": "evt-102",
+      "pond_id": "POND-RAS-01",
+      "event_ts": "2026-11-18T08:15:00+08:00",
+      "do_probe_mg_l": 6.09,
+      "biofilter_sump_do_mg_l": 6.51,
+      "tan_raw_mg_l": 0.65,
+      "ph": 7.84,
+      "temp_c": 28.5,
+      "salinity_ppt": 18.3,
+      "orp_mv": 310.5,
+      "probe_online": true,
+      "sump_online": true
+    },
+    {
+      "event_id": "evt-103",
+      "pond_id": "POND-RAS-01",
+      "event_ts": "2026-11-18T08:28:00+08:00",
+      "do_probe_mg_l": 5.96,
+      "biofilter_sump_do_mg_l": 6.42,
+      "tan_raw_mg_l": 0.68,
+      "ph": 7.85,
+      "temp_c": 28.6,
+      "salinity_ppt": 18.25,
+      "orp_mv": 308.0,
+      "probe_online": true,
+      "sump_online": true
+    },
+    {
+      "event_id": "evt-104-future-spike",
+      "pond_id": "POND-RAS-01",
+      "event_ts": "2026-11-18T08:45:00+08:00",
+      "do_probe_mg_l": 4.10,
+      "biofilter_sump_do_mg_l": 4.55,
+      "tan_raw_mg_l": 2.45,
+      "ph": 8.05,
+      "temp_c": 28.8,
+      "salinity_ppt": 18.3,
+      "orp_mv": 270.0,
+      "probe_online": true,
+      "sump_online": true,
+      "note": "Post-feeding ammonia excursion occurring after decision_ts"
+    }
+  ],
+  "batch_sequences": [
+    {
+      "pond_id": "POND-RAS-01",
+      "doc_days": 46,
+      "biomass_kg_m3": 4.8,
+      "steps": [
+        {"do_mg_l": 6.18, "nh3_mg_l": 0.025, "salinity_ppt": 18.2, "temp_c": 28.4},
+        {"do_mg_l": 6.09, "nh3_mg_l": 0.027, "salinity_ppt": 18.3, "temp_c": 28.5},
+        {"do_mg_l": 5.96, "nh3_mg_l": 0.029, "salinity_ppt": 18.25, "temp_c": 28.6}
+      ]
+    },
+    {
+      "pond_id": "POND-RAS-03",
+      "doc_days": 24,
+      "biomass_kg_m3": 2.9,
+      "steps": [
+        {"do_mg_l": 6.45, "nh3_mg_l": 0.018, "salinity_ppt": 16.5, "temp_c": 28.1}
+      ]
+    }
+  ]
+}

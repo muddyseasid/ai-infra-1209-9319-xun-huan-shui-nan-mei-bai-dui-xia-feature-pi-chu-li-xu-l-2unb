@@ -1,0 +1,28 @@
+{
+  "bench_id": "ras-shrimp-eval-2026-q4",
+  "baseline_do_distribution": [6.4, 6.2, 5.9, 6.1, 5.7, 6.0, 5.8, 6.3, 5.6, 6.0],
+  "current_do_distribution": [5.1, 4.9, 5.4, 4.7, 5.2, 4.6, 5.0, 4.8, 5.3, 4.5],
+  "slices": [
+    {
+      "slice_name": "morning_optical_primary",
+      "records": [
+        {"pond_id": "POND-RAS-01", "y_true_hypoxia": 0, "y_pred_prob": 0.12, "tier": "OPTICAL_PROBE", "cohort": "A"},
+        {"pond_id": "POND-RAS-01", "y_true_hypoxia": 0, "y_pred_prob": 0.18, "tier": "OPTICAL_PROBE", "cohort": "B"},
+        {"pond_id": "POND-RAS-02", "y_true_hypoxia": 1, "y_pred_prob": 0.84, "tier": "OPTICAL_PROBE", "cohort": "A"},
+        {"pond_id": "POND-RAS-04", "y_true_hypoxia": 1, "y_pred_prob": 0.77, "tier": "BIOFILTER_SUMP", "cohort": "B"}
+      ]
+    },
+    {
+      "slice_name": "all_negative_healthy_nursery",
+      "records": [
+        {"pond_id": "POND-RAS-03", "y_true_hypoxia": 0, "y_pred_prob": 0.08, "tier": "OPTICAL_PROBE", "cohort": "A"},
+        {"pond_id": "POND-RAS-03", "y_true_hypoxia": 0, "y_pred_prob": 0.14, "tier": "OPTICAL_PROBE", "cohort": "B"},
+        {"pond_id": "POND-RAS-03", "y_true_hypoxia": 0, "y_pred_prob": 0.11, "tier": "POND_AGE_BASELINE", "cohort": "A"}
+      ]
+    },
+    {
+      "slice_name": "empty_maintenance_slice",
+      "records": []
+    }
+  ]
+}

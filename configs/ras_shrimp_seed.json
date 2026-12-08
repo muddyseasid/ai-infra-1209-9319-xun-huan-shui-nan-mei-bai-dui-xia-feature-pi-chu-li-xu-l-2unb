@@ -1,0 +1,29 @@
+{
+  "initial_contract": {
+    "contract_id": "ras-shrimp-feed-v3",
+    "version": 1,
+    "schema_version": "v3",
+    "calibration_temperature": 1.45,
+    "ood_energy_threshold": -1.35,
+    "sump_return_offset_mg_l": 0.45,
+    "nh3_critical_mg_l": 0.1,
+    "hypoxia_warn_mg_l": 4.8,
+    "lookback_window_sec": 3600,
+    "updated_by": "seed-bootstrap",
+    "notes": "Initial Litopenaeus vannamei RAS feeding feature contract"
+  },
+  "pond_age_do_baselines": [
+    {"doc_day": 1, "base_do_mg_l": 6.85, "biomass_factor": 0.02, "temp_coeff": -0.09},
+    {"doc_day": 20, "base_do_mg_l": 6.45, "biomass_factor": 0.04, "temp_coeff": -0.10},
+    {"doc_day": 40, "base_do_mg_l": 5.95, "biomass_factor": 0.06, "temp_coeff": -0.11},
+    {"doc_day": 60, "base_do_mg_l": 5.45, "biomass_factor": 0.08, "temp_coeff": -0.12},
+    {"doc_day": 80, "base_do_mg_l": 5.05, "biomass_factor": 0.10, "temp_coeff": -0.13},
+    {"doc_day": 100, "base_do_mg_l": 4.75, "biomass_factor": 0.12, "temp_coeff": -0.14}
+  ],
+  "pond_profiles": {
+    "POND-RAS-01": {"volume_m3": 120.0, "doc_days": 46, "biomass_kg_m3": 4.8, "hopper_count": 3},
+    "POND-RAS-02": {"volume_m3": 120.0, "doc_days": 68, "biomass_kg_m3": 6.4, "hopper_count": 3},
+    "POND-RAS-03": {"volume_m3": 95.0, "doc_days": 24, "biomass_kg_m3": 2.9, "hopper_count": 2},
+    "POND-RAS-04": {"volume_m3": 150.0, "doc_days": 84, "biomass_kg_m3": 7.9, "hopper_count": 4}
+  }
+}

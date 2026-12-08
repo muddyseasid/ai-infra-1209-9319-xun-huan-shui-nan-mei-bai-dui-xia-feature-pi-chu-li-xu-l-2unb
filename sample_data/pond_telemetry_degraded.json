@@ -1,0 +1,88 @@
+{
+  "scenario": "degraded_probe_outage_and_future_leakage",
+  "decision_ts": "2026-11-18T14:00:00+08:00",
+  "pond_id": "POND-RAS-04",
+  "doc_days": 84,
+  "biomass_kg_m3": 7.9,
+  "source_schema": "v1",
+  "target_schema": "v3",
+  "events": [
+    {
+      "event_id": "deg-201-sump-only",
+      "pond_id": "POND-RAS-04",
+      "event_ts": "2026-11-18T13:56:00+08:00",
+      "do_pct_sat": null,
+      "do_probe_mg_l": null,
+      "biofilter_sump_do_mg_l": 4.92,
+      "tan_raw_mg_l": 1.38,
+      "ph": 7.95,
+      "temp_c": 29.3,
+      "salinity_ppt": 21.4,
+      "probe_online": false,
+      "sump_online": true
+    },
+    {
+      "event_id": "deg-202-both-offline",
+      "pond_id": "POND-RAS-04",
+      "event_ts": "2026-11-18T13:57:30+08:00",
+      "do_pct_sat": null,
+      "do_probe_mg_l": null,
+      "biofilter_sump_do_mg_l": null,
+      "tan_raw_mg_l": 1.44,
+      "ph": 7.98,
+      "temp_c": 29.4,
+      "salinity_ppt": 21.4,
+      "probe_online": false,
+      "sump_online": false
+    },
+    {
+      "event_id": "deg-203-ood-probe-spike",
+      "pond_id": "POND-RAS-04",
+      "event_ts": "2026-11-18T13:58:30+08:00",
+      "do_pct_sat": 390.0,
+      "do_probe_mg_l": 29.8,
+      "biofilter_sump_do_mg_l": null,
+      "tan_raw_mg_l": 1.45,
+      "ph": 7.99,
+      "temp_c": 29.4,
+      "salinity_ppt": 21.4,
+      "probe_online": true,
+      "sump_online": false,
+      "note": "Faulty optical probe saturation spike beyond physical solubility"
+    },
+    {
+      "event_id": "deg-204-boundary-future",
+      "pond_id": "POND-RAS-04",
+      "event_ts": "2026-11-18T14:00:00+08:00",
+      "do_pct_sat": 78.0,
+      "do_probe_mg_l": 5.3,
+      "biofilter_sump_do_mg_l": 5.7,
+      "tan_raw_mg_l": 2.95,
+      "ph": 8.18,
+      "temp_c": 29.6,
+      "salinity_ppt": 21.4,
+      "probe_online": true,
+      "sump_online": true,
+      "note": "Exact boundary timestamp equal to decision_ts must be blocked"
+    }
+  ],
+  "batch_sequences": [
+    {
+      "pond_id": "POND-RAS-04",
+      "doc_days": 84,
+      "biomass_kg_m3": 7.9,
+      "steps": [
+        {"do_mg_l": 4.47, "nh3_mg_l": 0.088, "salinity_ppt": 21.4, "temp_c": 29.3},
+        {"do_mg_l": 3.85, "nh3_mg_l": 0.095, "salinity_ppt": 21.4, "temp_c": 29.4}
+      ]
+    },
+    {
+      "pond_id": "POND-RAS-02",
+      "doc_days": 68,
+      "biomass_kg_m3": 6.4,
+      "steps": [
+        {"do_mg_l": 5.20, "nh3_mg_l": 0.042, "salinity_ppt": 19.8, "temp_c": 28.9}
+      ]
+    }
+  ]
+}
